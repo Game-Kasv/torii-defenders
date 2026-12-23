@@ -92,6 +92,12 @@ function at(map, road, d) {
   const t = (d - p[lo].l) / (p[hi].l - p[lo].l || 1);
   return { x: p[lo].x + (p[hi].x - p[lo].x) * t, y: p[lo].y + (p[hi].y - p[lo].y) * t };
 }
+/* Jade: the lasting currency, paid at the end of a run. Returns the total this run is worth so far. */
+const JADE = { easy: 1, normal: 1.5, hard: 2.2 };
+function jade(S) {
+  const done = S.over === 'lost' ? S.wave - 1 : S.on ? S.wave - 1 : S.wave;
+  return Math.floor((done * 2 + Math.floor(done / 10) * 10 + (done >= LAST ? 50 : 0)) * JADE[S.mode]);
+}
 const roadLen = (m, r) => ROADS[m][r][ROADS[m][r].length - 1].l;
 
 function wave(w) {
@@ -228,6 +234,6 @@ function step(S) {
   }
   return ev;
 }
-root.TD = { WPN, SPECIAL, EL, WEAK, reach, W, H, STEP, LAST, HEROES, UPS, FOES, MAPS, MODES, ROADS, at, roadLen, wave, create, stats, canPlace, nextUp, act, step };
+root.TD = { jade, WPN, SPECIAL, EL, WEAK, reach, W, H, STEP, LAST, HEROES, UPS, FOES, MAPS, MODES, ROADS, at, roadLen, wave, create, stats, canPlace, nextUp, act, step };
 if (typeof module !== 'undefined') module.exports = root.TD;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
