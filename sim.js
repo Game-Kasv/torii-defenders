@@ -16,16 +16,17 @@ const HEROES = {
   aoi:  { name: 'Aoi',  role: 'Tide',      cost: 400, d: 8,  r: 0.8, g: 135, kind: 'blast', area: 46, push: 16, hint: 'Waves that wash spirits back down the road.' },
   haya: { name: 'Haya', role: 'Ninja',     cost: 375, d: 5,  r: 2.2, g: 130, kind: 'shot', n: 2, see: 1, hint: 'Fast throwing stars. Sees hidden spirits.' },
   tetsu:{ name: 'Tetsu',role: 'Hammer',    cost: 480, d: 22, r: 0.7, g: 88,  kind: 'melee', pierce: 1, stun: .3, hint: 'Slow heavy hits that stun and break armour.' },
-  hoshi:{ name: 'Hoshi',role: 'Idol',      cost: 700, d: 0,  r: 0,   g: 125, kind: 'aura', haste: .2, hint: 'Never fights. Her song makes nearby heroes attack faster.' }
+  hoshi:{ name: 'Hoshi',role: 'Idol',      cost: 700, d: 0,  r: 0,   g: 125, kind: 'aura', haste: .2, hint: 'Never fights. Her song makes nearby heroes attack faster.' },
+  riku: { name: 'Riku', role: 'Dragon',    cost: 900, d: 16, r: 1.4, g: 150, kind: 'breath', wide: .55, pierce: 1, secret: 1, hint: 'Breathes jade fire over everything in front of him.' }
 };
 /* Elements. A spirit takes WEAK times the damage from the element it is weak to. */
 const WEAK = 1.5;
-const EL = { ren: 'steel', suzu: 'wind', yuki: 'ice', homu: 'fire', rai: 'thunder', kage: 'shadow', momo: 'luck', goro: 'earth', aoi: 'water', haya: 'wind', tetsu: 'steel', hoshi: 'light' };
+const EL = { ren: 'steel', suzu: 'wind', yuki: 'ice', homu: 'fire', rai: 'thunder', kage: 'shadow', momo: 'luck', goro: 'earth', aoi: 'water', haya: 'wind', tetsu: 'steel', hoshi: 'light', riku: 'dragon' };
 /* Which upgrade path grows the weapon. The other one changes the body. */
-const WPN = { ren: 0, suzu: 0, yuki: 1, homu: 1, rai: 1, kage: 0, momo: 0, goro: 0, aoi: 1, haya: 0, tetsu: 0, hoshi: 1 };
+const WPN = { ren: 0, suzu: 0, yuki: 1, homu: 1, rai: 1, kage: 0, momo: 0, goro: 0, aoi: 1, haya: 0, tetsu: 0, hoshi: 1, riku: 1 };
 /* Special move of a fully upgraded weapon: a burst around the target every SP_WAIT seconds. */
 const SP_WAIT = 7, SP_AREA = 95, SP_HIT = 6;
-const SPECIAL = { ren: 'Red crescent', suzu: 'Petal volley', yuki: 'Frozen garden', homu: 'Falling sun', rai: 'Heaven drum', kage: 'Black bullet', goro: 'World breaker', aoi: 'Great whirlpool', haya: 'Storm of stars', tetsu: 'Iron quake' };
+const SPECIAL = { ren: 'Red crescent', suzu: 'Petal volley', yuki: 'Frozen garden', homu: 'Falling sun', rai: 'Heaven drum', kage: 'Black bullet', goro: 'World breaker', aoi: 'Great whirlpool', haya: 'Storm of stars', tetsu: 'Iron quake', riku: 'Jade inferno' };
 const reach = k => { const h = HEROES[k]; return h.kind === 'farm' || h.kind === 'aura' ? 'support' : h.g < 110 ? 'close' : h.g < 150 ? 'mid' : h.g < 1000 ? 'long' : 'map'; };
 /* Each hero: two paths of three upgrades. d, r = multiply. g, n, inc, area, dur = add. The rest is set. */
 const UPS = {
@@ -52,7 +53,9 @@ const UPS = {
   tetsu:[[['Bigger hammer', 300, {d:1.7}], ['Long handle', 560, {g:22, d:1.3}], ['Iron awakening', 3900, {d:3.8, g:15}]],
          [['Shockwave', 320, {stun:.5}], ['Lookout', 420, {see:1, r:1.3}], ['Earth drummer', 3700, {r:1.9, stun:.7, d:1.5}]]],
   hoshi:[[['Upbeat song', 500, {haste:.12}], ['Encore', 1300, {haste:.18}], ['Superstar awakening', 5000, {haste:.4, g:30}]],
-         [['Spotlight', 450, {see:1}], ['Brave song', 1400, {might:.25}], ['Stadium show', 4800, {might:.5, g:60}]]]
+         [['Spotlight', 450, {see:1}], ['Brave song', 1400, {might:.25}], ['Stadium show', 4800, {might:.5, g:60}]]],
+  riku: [[['Dragon scales', 420, {g:20, d:1.3}], ['Dragon horns', 1000, {d:1.9}], ['Jade dragon awakening', 5600, {d:3, r:1.3, g:30}]],
+         [['Jade edge', 400, {r:1.35}], ['Dragon glaive', 1000, {see:1, d:1.6}], ['Emperor glaive', 5200, {r:1.8, d:1.9}]]]
 };
 const FOES = {
   imp:   { name: 'Imp',    weak: 'wind', hp: 13,  v: 62,  pay: 6,  leak: 1,  s: 13 },
@@ -94,9 +97,9 @@ function at(map, road, d) {
 }
 /* Jade: the lasting currency, paid at the end of a run. Returns the total this run is worth so far. */
 const JADE = { easy: 1, normal: 1.5, hard: 2.2 };
-function jade(S) {
+function jade(S, pid) {
   const done = S.over === 'lost' ? S.wave - 1 : S.on ? S.wave - 1 : S.wave;
-  return Math.floor((done * 2 + Math.floor(done / 10) * 10 + (done >= LAST ? 50 : 0)) * JADE[S.mode]);
+  return Math.floor((done * 2 + Math.floor(done / 10) * 10 + (done >= LAST ? 50 : 0)) * JADE[S.mode] * (1 + .1 * (S.players?.[pid]?.jade || 0)));
 }
 const roadLen = (m, r) => ROADS[m][r][ROADS[m][r].length - 1].l;
 
@@ -114,9 +117,11 @@ function wave(w) {
 }
 const hpScale = w => 1 + (w - 1) * .11 + Math.pow(Math.max(0, w - 8), 2) * .021 + Math.pow(Math.max(0, w - LAST), 3) * .012;
 
-function create(map, mode, players) {
+/* perks: { playerId: { cash, lives, jade: levels, own: [secret heroes], pet } }. A server must fill these in from its own records. */
+function create(map, mode, players, perks = {}) {
   const S = { map, mode, players: {}, lives: MODES[mode].lives, wave: 0, on: false, t: 0, queue: [], foes: [], heroes: [], id: 1, over: '', kills: 0, seed: 7 };
-  for (const p of players) S.players[p] = { cash: MODES[mode].cash };
+  for (const p of players) { const k = perks[p] || {}; S.players[p] = { cash: MODES[mode].cash + 50 * (k.cash || 0), jade: k.jade || 0, own: k.own || [], pet: k.pet || '' }; S.lives += 5 * (k.lives || 0); }
+  S.full = S.lives;
   return S;
 }
 function stats(h) {
@@ -145,6 +150,7 @@ function act(S, pid, a) {
   const me = S.players[pid]; if (!me || S.over) return false;
   if (a.do === 'place') {
     if (!Object.hasOwn(HEROES, a.k) || !Number.isFinite(a.x) || !Number.isFinite(a.y)) return false;
+    if (HEROES[a.k].secret && !(me.own || []).includes(a.k)) return false;
     const c = HEROES[a.k].cost;
     if (me.cash < c || !canPlace(S, a.x, a.y)) return false;
     me.cash -= c; S.heroes.push({ id: S.id++, by: pid, k: a.k, x: a.x, y: a.y, up: [0, 0], cd: 0, aim: 'first', spent: c, stun: 0, dmg: 0 }); return true;
@@ -182,7 +188,7 @@ function step(S) {
   const songs = S.heroes.filter(h => HEROES[h.k].kind === 'aura' && !(h.stun > 0)).map(h => [h, stats(h)]);
   const hurt = (h, f, s) => {
     if (f.hp <= 0) return;
-    const d = s.d * (FOES[f.k].armour && !s.pierce ? .25 : 1) * (FOES[f.k].weak === EL[h.k] ? WEAK : 1); h.dmg += Math.min(d, f.hp); f.hp -= d; f.hit = S.t;
+    const d = s.d * (FOES[f.k].armour && !s.pierce ? .25 : 1) * (FOES[f.k].weak === EL[h.k] || (EL[h.k] === 'dragon' && FOES[f.k].boss) ? WEAK : 1); h.dmg += Math.min(d, f.hp); f.hp -= d; f.hit = S.t;
     if (s.stun && !FOES[f.k].boss) f.stun = Math.max(f.stun, s.stun);
   };
   for (const h of S.heroes) {
@@ -203,6 +209,9 @@ function step(S) {
     else if (kind === 'beam') {
       const a = Math.atan2(t.y - h.y, t.x - h.x), L = s.g + 60; e.to = [[h.x + Math.cos(a) * L, h.y + Math.sin(a) * L]];
       S.foes.forEach(f => { const dx = f.x - h.x, dy = f.y - h.y, al = dx * Math.cos(a) + dy * Math.sin(a), off = Math.abs(dy * Math.cos(a) - dx * Math.sin(a)); if (al > 0 && al < L && off < 16 + FOES[f.k].s && (!FOES[f.k].hide || s.see)) hurt(h, f, s); });
+    } else if (kind === 'breath') {
+      const a = Math.atan2(t.y - h.y, t.x - h.x);
+      seen.forEach(f => { let q = Math.abs(Math.atan2(f.y - h.y, f.x - h.x) - a); if (q > Math.PI) q = 2 * Math.PI - q; if (q < HEROES[h.k].wide || Math.hypot(f.x - h.x, f.y - h.y) < 40) hurt(h, f, s); });
     } else if (kind === 'chain') {
       let c = t; const done = new Set(); e.to = [];
       for (let i = 0; i < s.n && c; i++) { done.add(c); e.to.push([c.x, c.y]); hurt(h, c, s); const o = c; let best = 95; c = null; for (const f of S.foes) { if (done.has(f) || f.hp <= 0 || (FOES[f.k].hide && !s.see)) continue; const q = Math.hypot(f.x - o.x, f.y - o.y); if (q < best) { best = q; c = f; } } }
@@ -214,20 +223,24 @@ function step(S) {
       ev.push({ e: 'special', k: h.k, x: t.x, y: t.y, hx: h.x, hy: h.y, area: SP_AREA });
     }
   }
+  for (const p of ps) if (p.pet === 'dragon' && (p.bite = (p.bite === undefined ? 4 : p.bite) - dt) <= 0) {
+    const f = S.foes.filter(f => f.hp > 0 && f.d > 0).sort((a, b) => b.d - a.d)[0];
+    if (f) { p.bite = 4; f.hp -= 12 + S.wave * 6; f.hit = S.t; ev.push({ e: 'bite', x: f.x, y: f.y }); } else p.bite = 0;
+  }
   const dead = S.foes.filter(f => f.hp <= 0); 
   if (dead.length) {
     S.foes = S.foes.filter(f => f.hp > 0);
     const luck = Math.max(0, ...S.heroes.filter(h => h.k === 'momo').map(h => stats(h).luck));
     for (const f of dead) if (!f.gone) {
       const F = FOES[f.k], pay = F.pay * (S.wave > 20 ? .7 : 1) * (1 + luck); S.kills++;
-      for (const p of ps) p.cash += pay / ps.length * (ps.length > 1 ? 1.25 : 1);
+      for (const p of ps) p.cash += pay / ps.length * (ps.length > 1 ? 1.25 : 1) * (p.pet === 'fox' ? 1.12 : 1);
       ev.push({ e: 'die', k: f.k, x: f.x, y: f.y });
       for (let i = 0; i < (F.split || 0); i++) spawn(S, 'imp', f.road, Math.max(0, f.d - i * 14));
     }
   }
   if (S.lives <= 0) { S.lives = 0; S.over = 'lost'; S.on = false; ev.push({ e: 'lost' }); }
   else if (S.on && !S.queue.length && !S.foes.length) {
-    S.on = false; for (const p of ps) p.cash += 80 + S.wave * 12;
+    S.on = false; for (const p of ps) { p.cash += 80 + S.wave * 12; if (p.pet === 'turtle' && S.lives < (S.full || 0)) S.lives++; }
     for (const h of S.heroes) if (h.k === 'momo') { const inc = stats(h).inc; S.players[h.by].cash += inc; ev.push({ e: 'coin', x: h.x, y: h.y, inc }); }
     for (const p of ps) p.cash = Math.floor(p.cash);
     ev.push({ e: 'clear', wave: S.wave }); if (S.wave === LAST) ev.push({ e: 'won' });
