@@ -120,9 +120,13 @@ const hpScale = w => 1 + (w - 1) * .11 + Math.pow(Math.max(0, w - 8), 2) * .021 
 /* perks: { playerId: { cash, lives, jade: levels, own: [secret heroes], pet } }. A server must fill these in from its own records. */
 function create(map, mode, players, perks = {}) {
   const S = { map, mode, players: {}, lives: MODES[mode].lives, wave: 0, on: false, t: 0, queue: [], foes: [], heroes: [], id: 1, over: '', kills: 0, seed: 7 };
-  for (const p of players) { const k = perks[p] || {}; S.players[p] = { cash: MODES[mode].cash + 50 * (k.cash || 0), jade: k.jade || 0, own: k.own || [], pet: k.pet || '' }; S.lives += 5 * (k.lives || 0); }
+  for (const p of players) { addPlayer(S, p, perks[p]); S.lives += 5 * (perks[p]?.lives || 0); }
   S.full = S.lives;
   return S;
+}
+/* Also used when a friend joins a run that is already going: they get extra coins to catch up. */
+function addPlayer(S, p, k = {}) {
+  S.players[p] = { cash: MODES[S.mode].cash + 50 * (k.cash || 0) + S.wave * 130, jade: k.jade || 0, own: k.own || [], pet: k.pet || '' };
 }
 function stats(h) {
   const b = HEROES[h.k], s = { d: b.d, r: b.r, g: b.g, n: b.n || 1, inc: b.inc || 0, area: b.area || 0, dur: b.dur || 0, slow: b.slow || 1, see: b.see || 0, pierce: b.pierce || 0, stun: b.stun || 0, luck: 0, push: b.push || 0, haste: b.haste || 0, might: 0 };
@@ -154,6 +158,10 @@ function act(S, pid, a) {
     const c = HEROES[a.k].cost;
     if (me.cash < c || !canPlace(S, a.x, a.y)) return false;
     me.cash -= c; S.heroes.push({ id: S.id++, by: pid, k: a.k, x: a.x, y: a.y, up: [0, 0], cd: 0, aim: 'first', spent: c, stun: 0, dmg: 0 }); return true;
+  }
+  if (a.do === 'gift') {
+    if (a.to === pid || !Object.hasOwn(S.players, a.to) || me.cash < 100) return false;
+    me.cash -= 100; S.players[a.to].cash += 100; return true;
   }
   if (a.do === 'start') { if (S.on) return false; S.wave++; S.on = true; S.t = 0; S.queue = wave(S.wave); return true; }
   const h = S.heroes.find(h => h.id === a.id && h.by === pid); if (!h) return false;
@@ -223,9 +231,9 @@ function step(S) {
       ev.push({ e: 'special', k: h.k, x: t.x, y: t.y, hx: h.x, hy: h.y, area: SP_AREA });
     }
   }
-  for (const p of ps) if (p.pet === 'dragon' && (p.bite = (p.bite === undefined ? 4 : p.bite) - dt) <= 0) {
+  for (const [pid, p] of Object.entries(S.players)) if (p.pet === 'dragon' && (p.bite = (p.bite === undefined ? 4 : p.bite) - dt) <= 0) {
     const f = S.foes.filter(f => f.hp > 0 && f.d > 0).sort((a, b) => b.d - a.d)[0];
-    if (f) { p.bite = 4; f.hp -= 12 + S.wave * 6; f.hit = S.t; ev.push({ e: 'bite', x: f.x, y: f.y }); } else p.bite = 0;
+    if (f) { p.bite = 4; f.hp -= 12 + S.wave * 6; f.hit = S.t; ev.push({ e: 'bite', by: pid, x: f.x, y: f.y }); } else p.bite = 0;
   }
   const dead = S.foes.filter(f => f.hp <= 0); 
   if (dead.length) {
@@ -247,6 +255,6 @@ function step(S) {
   }
   return ev;
 }
-root.TD = { jade, WPN, SPECIAL, EL, WEAK, reach, W, H, STEP, LAST, HEROES, UPS, FOES, MAPS, MODES, ROADS, at, roadLen, wave, create, stats, canPlace, nextUp, act, step };
+root.TD = { jade, WPN, SPECIAL, EL, WEAK, reach, W, H, STEP, LAST, HEROES, UPS, FOES, MAPS, MODES, ROADS, at, roadLen, wave, create, addPlayer, stats, canPlace, nextUp, act, step };
 if (typeof module !== 'undefined') module.exports = root.TD;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
